@@ -228,15 +228,17 @@ El CI detecta el lenguaje del proyecto por los archivos raíz y ejecuta solo los
 
 Cinco workflows que integran Claude directamente en el ciclo de desarrollo del equipo.
 
-> **Sin setup requerido:** los workflows de AI usan `GITHUB_TOKEN`, disponible automáticamente en cada run. No necesitás ningún secret adicional.
+> **Opcionales:** se activan cuando cargás el secreto `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions). Sin el secreto, cada workflow se saltea con un aviso y el CI no falla. El modelo es `claude-opus-5-6`; para cambiarlo, creá la variable de repo `CLAUDE_MODEL` (por ejemplo `claude-haiku-5-5`, más barato). Cada llamada se cobra en tu cuenta de Anthropic.
+>
+> Antes usaban GitHub Models, que GitHub dio de baja el 30/7/2026.
 
 | Workflow | Trigger | Modelo | Qué hace |
 |----------|---------|--------|----------|
-| `ai-issue-triage.yml` | Issue abierto | gpt-4o-mini | Clasifica tipo, prioridad y esfuerzo — aplica labels automáticamente |
-| `ai-pr-description.yml` | PR abierto (body vacío) | gpt-4o-mini | Genera descripción estructurada si el PR no tiene una |
-| `ai-pr-review.yml` | PR abierto / push | gpt-4o-mini | Code review con prioridades 🔴🟡🔵 — detecta secrets, PII, N+1, auth |
-| `adr-check.yml` | PR abierto / push | gpt-4o-mini | Detecta cambios de arquitectura y avisa si falta un ADR |
-| `changelog.yml` | Push a main | gpt-4o-mini | Genera entrada de CHANGELOG agrupada por tipo desde los commits |
+| `ai-issue-triage.yml` | Issue abierto | Claude | Clasifica tipo, prioridad y esfuerzo — aplica labels automáticamente |
+| `ai-pr-description.yml` | PR abierto (body vacío) | Claude | Genera descripción estructurada si el PR no tiene una |
+| `ai-pr-review.yml` | PR abierto / push | Claude | Code review con prioridades 🔴🟡🔵 — detecta secrets, PII, N+1, auth |
+| `adr-check.yml` | PR abierto / push | Claude | Detecta cambios de arquitectura y avisa si falta un ADR |
+| `changelog.yml` | Push a main | Claude | Genera entrada de CHANGELOG agrupada por tipo desde los commits |
 
 ### Flujo completo
 
@@ -250,7 +252,9 @@ Merge a main    →  entrada de changelog generada automáticamente
 
 ### Personalización
 
-Cada workflow tiene el prompt del sistema en el paso de Python — editá el contenido del `system=` para ajustar criterios, idioma o formato a las convenciones de tu equipo.
+Cada workflow tiene el prompt del sistema en el paso de Python: editá `SYSTEM` para ajustar criterios, idioma o formato a las convenciones de tu equipo. La llamada a Claude está en `.github/scripts/claude.py`.
+
+Los workflows tratan el diff y el texto de los issues como datos no confiables: la respuesta del modelo se lee desde un archivo (nunca se escribe en `$GITHUB_ENV`) y el triage solo aplica labels de una lista fija.
 
 ---
 
