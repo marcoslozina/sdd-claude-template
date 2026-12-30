@@ -188,3 +188,76 @@ For every new feature that involves data or access:
 - [ ] Sensitive data encrypted at rest
 - [ ] Dependencies free of known critical vulnerabilities
 - [ ] Errors do not expose implementation details to the client
+
+## Automate it: don't rely on remembering to check this checklist by hand
+
+A checklist read at review time depends on the reviewer (human or LLM) actually re-reading it
+carefully on every PR — which fails exactly when it matters most, under time pressure. Wire the
+highest-value items as `semgrep` rules that run in CI and fail the build mechanically. These
+patterns are taken from a real incident, not hypothetical.
+
+```bash
+pip install semgrep   # or: brew install semgrep — no project runtime dependency needed
+semgrep --config .semgrep.yml .
+```
+
+`.semgrep.yml`:
+
+```yaml
+rules:
+  - id: jwt-verify-without-algorithms
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >
+      jwt.verify() must pass an explicit `algorithms` option. Without it, the accepted signing
+      algorithm is not enforced at verification time even if one is declared elsewhere in config.
+    patterns:
+      - pattern: jwt.verify($TOKEN, $SECRET)
+      - pattern-not: jwt.verify($TOKEN, $SECRET, {...})
+
+  - id: pyjwt-decode-without-algorithms
+    languages: [python]
+    severity: ERROR
+    message: "jwt.decode() must pass an explicit `algorithms=[...]` list."
+    patterns:
+      - pattern: jwt.decode($TOKEN, $KEY)
+      - pattern-not: jwt.decode($TOKEN, $KEY, algorithms=[...])
+
+  - id: logger-logs-authorization-header
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >
+      Do not log the Authorization header, req.headers wholesale, or any object containing a
+      token/secret. Redact at the logger config level, not per call site.
+    patterns:
+      - pattern-either:
+          - pattern: $LOGGER.$METHOD(..., $REQ.headers, ...)
+          - pattern: $LOGGER.$METHOD(..., $REQ.headers.authorization, ...)
+
+  - id: raw-error-sent-to-client
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >
+      Sending a caught error object directly to the client can leak stack traces and internal
+      details. Map it to a typed, public-safe response (see the RFC 7807 pattern) instead.
+    patterns:
+      - pattern-either:
+          - pattern: $RES.send($ERR)
+          - pattern: $RES.json($ERR)
+      - metavariable-pattern:
+          metavariable: $ERR
+          patterns:
+            - pattern-either:
+                - pattern: error
+                - pattern: err
+                - pattern: e
+```
+
+Adapt the language/framework-specific rules to the project's actual stack — the point is the
+*pattern* (encode a real incident as a rule that runs on every PR), not these four rules verbatim.
+Wire `semgrep --config .semgrep.yml .` into CI with the same non-negotiable status as
+`lint`/`typecheck`/`test`, not as an optional, easy-to-ignore job.
+
+This complements, and does not replace, architecture-fitness checks (structural/layering rules)
+and a manual trace of transaction boundaries during review (transactional correctness, which no
+static analyzer can see).
