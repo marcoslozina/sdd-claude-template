@@ -237,6 +237,9 @@ jobs:
     needs: [detect, lint]
     steps:
       - uses: actions/checkout@v6
+        with:
+          # gitleaks escanea los commits del PR contra la base: necesita el historial.
+          fetch-depth: 0
 
       # ── Secrets en cualquier lenguaje ──
       - name: Scan for hardcoded secrets (gitleaks)
