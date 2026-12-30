@@ -10,15 +10,27 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      models: read
 
     steps:
+      - name: Check for ANTHROPIC_API_KEY
+        id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Claude apagado::Cargá el secreto ANTHROPIC_API_KEY para activar este workflow."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Get commits since last tag
         id: commits
+        if: steps.key.outputs.enabled == 'true'
         run: |
           LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           if [ -z "$LAST_TAG" ]; then
@@ -32,35 +44,26 @@ jobs:
           echo "last_tag=$LAST_TAG" >> $GITHUB_OUTPUT
 
       - name: Skip if no commits
-        if: steps.commits.outputs.commits == ''
+        if: steps.key.outputs.enabled == 'true' && steps.commits.outputs.commits == ''
         run: |
           echo "No commits since last tag — skipping changelog."
           exit 0
 
-      - name: Generate changelog with GitHub Models
-        if: steps.commits.outputs.commits != ''
+      - name: Generate changelog with Claude
+        if: steps.key.outputs.enabled == 'true' && steps.commits.outputs.commits != ''
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           COMMITS: ${{ steps.commits.outputs.commits }}
         run: |
-          pip install -q openai
+          pip install -q 'anthropic==2.25.0'
           python3 - <<'EOF' > changelog_entry.md
-          from openai import OpenAI
-          import os
+          import os, sys
           from datetime import date
+          sys.path.insert(0, ".github/scripts")
+          from claude import ask
 
-          client = OpenAI(
-              base_url="https://models.inference.ai.azure.com",
-              api_key=os.environ["GITHUB_TOKEN"],
-          )
-          commits = os.environ["COMMITS"]
-          today = date.today().isoformat()
-
-          response = client.chat.completions.create(
-              model="gpt-4o-mini",
-              max_tokens=800,
-              messages=[
-                  {"role": "system", "content": """Generás entradas de CHANGELOG en formato Keep a Changelog.
+          SYSTEM = """Generás entradas de CHANGELOG en formato Keep a Changelog.
           Agrupá los commits en secciones: Added, Changed, Fixed, Removed, Security.
           Omití secciones vacías. Usá bullet points concisos.
           Responder SOLO con el markdown del bloque, sin texto extra.
@@ -69,15 +72,13 @@ jobs:
           ### Added
           - ...
           ### Fixed
-          - ..."""},
-                  {"role": "user", "content": f"Fecha: {today}\n\nCommits:\n{commits}"}
-              ]
-          )
-          print(response.choices[0].message.content)
+          - ..."""
+
+          print(ask(SYSTEM, f"Fecha: {date.today().isoformat()}\n\nCommits:\n{os.environ['COMMITS']}"))
           EOF
 
       - name: Prepend to CHANGELOG.md
-        if: steps.commits.outputs.commits != ''
+        if: steps.key.outputs.enabled == 'true' && steps.commits.outputs.commits != ''
         run: |
           NEW_ENTRY=$(cat changelog_entry.md)
 
@@ -91,7 +92,7 @@ jobs:
           fi
 
       - name: Commit changelog
-        if: steps.commits.outputs.commits != ''
+        if: steps.key.outputs.enabled == 'true' && steps.commits.outputs.commits != ''
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
