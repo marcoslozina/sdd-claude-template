@@ -93,7 +93,7 @@ jobs:
 
       - name: Post review comment
         if: steps.key.outputs.enabled == 'true' && steps.diff.outputs.lines <= 2000
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             // Se lee de un archivo: escribir la respuesta en $GITHUB_ENV permitiría inyectar variables.
