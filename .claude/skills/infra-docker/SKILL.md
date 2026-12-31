@@ -55,7 +55,7 @@ ENTRYPOINT ["/server"]
 ### Node / TypeScript
 ```dockerfile
 # Stage 1: build
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev
@@ -63,7 +63,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: runtime
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && addgroup -S appgroup && adduser -S appuser -G appgroup
