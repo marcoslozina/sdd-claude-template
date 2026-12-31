@@ -59,7 +59,7 @@ jobs:
         if: needs.detect.outputs.typescript == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
       - name: Lint TypeScript
         if: needs.detect.outputs.typescript == 'true'
@@ -110,7 +110,7 @@ jobs:
         if: needs.detect.outputs.typescript == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
       - name: Unit tests TypeScript
         if: needs.detect.outputs.typescript == 'true'
@@ -188,7 +188,7 @@ jobs:
         if: needs.detect.outputs.typescript == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
       - name: Integration tests TypeScript
         if: needs.detect.outputs.typescript == 'true'
@@ -260,7 +260,7 @@ jobs:
         if: needs.detect.outputs.typescript == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
       - name: Audit Node dependencies
         if: needs.detect.outputs.typescript == 'true'
@@ -297,7 +297,7 @@ jobs:
         if: needs.detect.outputs.typescript == 'true'
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
       - run: npm ci && npm run build
         if: needs.detect.outputs.typescript == 'true'

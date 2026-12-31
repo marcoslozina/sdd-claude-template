@@ -52,7 +52,7 @@ body:
       placeholder: |
         - OS: Ubuntu 24.04 / macOS 14 / Windows 11
         - Versión: 1.2.3
-        - Runtime: Python 3.12 / Node 20 / Java 21
+        - Runtime: Python 3.12 / Node 24 / Java 21
     validations:
       required: false
 
