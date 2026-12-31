@@ -11,47 +11,52 @@ jobs:
     permissions:
       pull-requests: write
       contents: read
-      models: read
 
     steps:
+      - name: Check for ANTHROPIC_API_KEY
+        id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Claude apagado::Cargá el secreto ANTHROPIC_API_KEY para activar este workflow."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Get PR diff
         id: diff
+        if: steps.key.outputs.enabled == 'true'
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git diff origin/${{ github.base_ref }}...HEAD > pr_diff.txt
+          git diff "origin/$BASE_REF...HEAD" > pr_diff.txt
           echo "lines=$(wc -l < pr_diff.txt)" >> $GITHUB_OUTPUT
 
       - name: Skip if diff too large
-        if: steps.diff.outputs.lines > 2000
+        if: steps.key.outputs.enabled == 'true' && steps.diff.outputs.lines > 2000
         run: |
           echo "⚠️ Diff muy grande (>2000 líneas). Review manual requerido."
           exit 0
 
-      - name: GitHub Models AI Review
-        if: steps.diff.outputs.lines <= 2000
+      - name: Claude review
+        if: steps.key.outputs.enabled == 'true' && steps.diff.outputs.lines <= 2000
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
         run: |
-          pip install -q openai
-          REVIEW=$(python3 - <<'EOF'
-          from openai import OpenAI
-          import os
+          pip install -q 'anthropic==2.25.0'
+          python3 - <<'EOF' > review.md
+          import os, sys
+          sys.path.insert(0, ".github/scripts")
+          from claude import ask
 
-          client = OpenAI(
-              base_url="https://models.inference.ai.azure.com",
-              api_key=os.environ["GITHUB_TOKEN"],
-          )
-
-          diff = open("pr_diff.txt").read()
-
-          response = client.chat.completions.create(
-              model="gpt-4o-mini",
-              max_tokens=2048,
-              messages=[
-                  {"role": "system", "content": """Sos un Senior Architect haciendo code review.
+          SYSTEM = """Sos un Senior Architect haciendo code review.
           Revisá el diff con criterio técnico real. Sin comentarios positivos genéricos.
 
           Para cada problema encontrado usá este formato exacto:
@@ -80,24 +85,19 @@ jobs:
           8. Tests que no verifican comportamiento real
 
           Si no hay problemas reales: responder solo "✅ Sin problemas críticos detectados."
-          Sin relleno, sin resumen positivo."""},
-                  {"role": "user", "content": f"Revisá este diff:\n\n```diff\n{diff[:8000]}\n```"}
-              ]
-          )
-          print(response.choices[0].message.content)
-          EOF
-          )
+          Sin relleno, sin resumen positivo."""
 
-          echo "REVIEW<<EOF" >> $GITHUB_ENV
-          echo "$REVIEW" >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
+          diff = open("pr_diff.txt").read()
+          print(ask(SYSTEM, f"Revisá este diff:\n\n```diff\n{diff[:30000]}\n```", max_tokens=8000))
+          EOF
 
       - name: Post review comment
-        if: steps.diff.outputs.lines <= 2000
+        if: steps.key.outputs.enabled == 'true' && steps.diff.outputs.lines <= 2000
         uses: actions/github-script@v9
         with:
           script: |
-            const review = process.env.REVIEW
+            // Se lee de un archivo: escribir la respuesta en $GITHUB_ENV permitiría inyectar variables.
+            const review = require('fs').readFileSync('review.md', 'utf8')
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,

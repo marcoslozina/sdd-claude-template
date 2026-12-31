@@ -1,369 +1,215 @@
 # sdd-claude-template
 
-Template de desarrollo con **Spec-Driven Development (SDD)** y **Claude Code**.
+> **A GitHub template for Spec-Driven Development with Claude Code:** the assistant asks before it codes, offers architecture options with tradeoffs, records every decision, and never moves to the next phase without your OK.
 
-El asistente guía cada sesión: pregunta antes de codear, presenta opciones de arquitectura con tradeoffs, documenta cada decisión y nunca avanza una fase sin confirmación. No hay código sin entender el problema primero.
+[![CI](https://github.com/marcoslozina/sdd-claude-template/actions/workflows/ci.yml/badge.svg)](https://github.com/marcoslozina/sdd-claude-template/actions/workflows/ci.yml)
+[![Format Check](https://github.com/marcoslozina/sdd-claude-template/actions/workflows/format-check.yml/badge.svg)](https://github.com/marcoslozina/sdd-claude-template/actions/workflows/format-check.yml)
+[![Template](https://img.shields.io/badge/GitHub-template-2ea44f?logo=github)](https://github.com/marcoslozina/sdd-claude-template/generate)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+![Claude Code](https://img.shields.io/badge/Claude%20Code-D97757?logo=anthropic&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Java](https://img.shields.io/badge/Java-ED8B00?logo=openjdk&logoColor=white)
+![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)
+![pre-commit](https://img.shields.io/badge/pre--commit-FAB040?logo=pre-commit&logoColor=white)
+
+### At a glance
+
+| | |
+|---|---|
+| **Workflow** | Explore → propose → spec + design → tasks → apply → verify, each phase confirmed by you |
+| **Skills** | 30 skills in `.claude/skills/`: 4 languages, architecture, UX, quality, security, AI, infrastructure |
+| **Agents** | Spec and design run in parallel; independent tasks are applied in parallel; context persists in Engram |
+| **CI gates** | Lint, unit, integration, security scan, build, format and link checks, for whichever language the repo uses |
+| **AI workflows** | Optional Claude-powered PR review, PR descriptions, issue triage, ADR check and changelog |
+| **Guardrails** | `git push`, `reset --hard`, `git clean` and `rm -rf` are denied in `.claude/settings.json` |
+
+> The assistant instructions (`CLAUDE.md`, `AGENTS.md`, commands) are written in Spanish.
 
 ---
 
-## Inicio rápido
+## Quick start
 
 ```bash
-# 1. Crear proyecto desde el template
-gh repo create nombre-del-proyecto \
-  --template marcoslozina/sdd-claude-template \
-  --clone
+# 1. Create a project from the template
+gh repo create my-project --template marcoslozina/sdd-claude-template --clone
 
-# 2. Abrir con Claude Code
-cd nombre-del-proyecto
+# 2. Open it with Claude Code
+cd my-project
 claude
 
-# 3. Iniciar sesión guiada
+# 3. Start a guided session
 /start-session
 ```
 
-El asistente va a preguntar lenguaje, tipo de sistema y restricciones antes de arrancar.
+The assistant asks for the language, the kind of system and the constraints before it starts.
 
 ---
 
-## Flujo de desarrollo
+## Development flow
 
 ```
-Problema
+Problem
    │
    ▼
-Exploración  →  entender antes de comprometerse
+Explore      →  understand before committing
    │
    ▼
-Propuesta    →  2-3 opciones con tradeoffs  →  vos elegís
+Propose      →  2-3 options with tradeoffs  →  you choose
    │
    ▼
-Spec+Design  →  qué hace + cómo lo hace     →  en paralelo
+Spec+Design  →  what it does + how          →  in parallel
    │
    ▼
-Tasks        →  lista ordenada e implementable
+Tasks        →  ordered, implementable list
    │
    ▼
-Apply        →  task por task, decisiones confirmadas
+Apply        →  task by task, decisions confirmed
    │
    ▼
-Verify       →  contra el spec original
+Verify       →  against the original spec
 ```
-
-El asistente no avanza una fase sin tu confirmación. Ante cada decisión de arquitectura presenta opciones y espera.
 
 ---
 
-## Skills disponibles
+## Skills
 
-### Lenguajes
+| Area | Skills |
+|---|---|
+| Languages | `lang-python` (3.12+, uv, mypy), `lang-java` (21+, Gradle, Spring Boot), `lang-typescript` (strict, React, Zod, Vitest), `lang-go` (1.22+, Chi, testcontainers) |
+| Product engineering | `role-requirements` (Example Mapping, Given/When/Then, DoR/DoD), `role-ddd` (Event Storming, aggregates, bounded contexts) |
+| Architecture and design | `role-architect`, `role-backend`, `role-frontend`, `role-code-review`, `role-solid`, `role-app-performance`, `role-concurrency` |
+| UX/UI and responsible design | `role-ux`, `role-ui`, `role-accessibility` (WCAG 2.2 AA), `role-responsible-design` |
+| Quality and operations | `role-testing`, `role-performance` (k6, Locust), `role-observability` (OpenTelemetry), `role-cicd`, `role-environments` |
+| Security and privacy | `role-security` (OWASP Top 10, JWT, semgrep rules), `role-privacy` (PII, secrets, retention) |
+| AI and ML | `role-rag` (chunking, embeddings, re-ranking; based on Anthropic's docs), `role-ml` (pipelines, serving, drift) |
+| Infrastructure | `infra-aws` (CDK, least-privilege IAM), `infra-docker` (multi-stage builds, Compose) |
+| Sessions and agents | `role-orchestrator` (parallel delegation, Engram context), `live-coding` (guided pair-programming sessions) |
 
-| Skill | Cubre |
-|-------|-------|
-| `lang-python` | Python 3.12+, uv, dataclasses, ports & adapters, mypy |
-| `lang-java` | Java 21+, Gradle, records, Spring Boot, JUnit 5 |
-| `lang-typescript` | TypeScript estricto, React, Node.js, Zod, Vitest |
-| `lang-go` | Go 1.22+, stdlib, Chi, interfaces pequeñas, testcontainers |
-
-### Arquitectura y diseño
-
-| Skill | Cubre |
-|-------|-------|
-| `role-architect` | Capas, ADRs, regla de dependencia, señales de alerta |
-| `role-backend` | REST, paginación cursor/offset, N+1, manejo de errores, HTTP semántico |
-| `role-frontend` | React, Container/Presentational, estado, a11y, performance |
-| `role-code-review` | Checklist por capa, OWASP, privacidad, señales de mal diseño |
-| `role-solid` | SOLID, DRY/KISS/YAGNI, design patterns, code smells, complejidad ciclomática |
-| `role-app-performance` | Profiling, Big O, caché, indexing, connection pooling, memory management |
-| `role-concurrency` | Async/await por lenguaje, goroutines, race conditions, deadlocks, worker pools |
-
-### UX/UI y diseño responsable
-
-| Skill | Cubre |
-|-------|-------|
-| `role-ux` | Jobs-to-be-done, flujos, arquitectura de información, empty/error/loading states, onboarding |
-| `role-ui` | Design tokens, tipografía, color semántico, dark mode, estados de componentes, sistema 4pt |
-| `role-accessibility` | WCAG 2.2 AA, ARIA, foco y teclado, formularios accesibles, testing con screen readers |
-| `role-responsible-design` | Dark patterns, diseño ético de IA, privacidad en UX, bienestar digital, lenguaje inclusivo |
-
-### Calidad y operaciones
-
-| Skill | Cubre |
-|-------|-------|
-| `role-testing` | Pirámide, fakes vs mocks, Testcontainers, naming conventions |
-| `role-performance` | Load/stress/soak testing con k6 y Locust, SLOs, profiling |
-| `role-observability` | Logging estructurado, métricas OpenTelemetry, tracing distribuido, alertas |
-| `role-cicd` | GitHub Actions, Blue/Green, Canary, Docker, secrets en pipeline |
-| `role-environments` | Multi-ambiente, feature flags, config tipada, zero-downtime migrations |
-
-### Seguridad y privacidad
-
-| Skill | Cubre |
-|-------|-------|
-| `role-security` | OWASP Top 10, JWT, authn/authz, input validation, headers HTTP |
-| `role-privacy` | Clasificación de datos, PII en logs/responses, cifrado, detección de secrets, retención |
-
-### IA y Machine Learning
-
-| Skill | Cubre |
-|-------|-------|
-| `role-ai-engineer` | Claude API oficial: tool use, prompt caching, streaming, batch API |
-| `role-rag` | Chunking, embeddings, reranking — basado en docs oficiales Anthropic |
-| `role-ml` | Pipelines, embeddings, serving con FastAPI, monitoreo de drift |
-
-### Infraestructura
-
-| Skill | Cubre |
-|-------|-------|
-| `infra-aws` | CDK, servicios AWS, IAM least privilege, arquitecturas comunes |
-| `infra-docker` | Multi-stage builds por lenguaje, Compose local, seguridad de imágenes |
-
-### Orquestación de agentes
-
-| Skill | Cubre |
-|-------|-------|
-| `role-orchestrator` | Arquitectura de agentes, delegación paralela, protocolo de contexto con Engram |
+To add one, create `.claude/skills/<name>/SKILL.md` and list it in `CLAUDE.md` and `AGENTS.md`.
 
 ---
 
-## Arquitectura de agentes
-
-El template incluye un sistema de sub-agentes que corren en paralelo para reducir tiempos y tokens.
+## Agent architecture
 
 ```
-Orchestrator  (contexto mínimo — solo coordina)
+Orchestrator  (minimal context, only coordinates)
       │
       ├── sdd-explore          →  sync
       ├── sdd-propose          →  sync
       │
       ├── sdd-spec  ───────────┐
-      │                        ├──  PARALELO  (~50% menos tiempo)
+      │                        ├──  PARALLEL
       ├── sdd-design ──────────┘
       │
       ├── sdd-tasks            →  sync
       │
       ├── apply task-A ────────┐
-      ├── apply task-B ────────┤
-      ├── apply task-C ────────┼──  PARALELO  (tasks independientes)
-      └── apply task-D ────────┘
+      ├── apply task-B ────────┼──  PARALLEL  (independent tasks)
+      └── apply task-C ────────┘
 ```
 
-### Dónde está el ahorro real
+| Mechanism | What it saves |
+|---|---|
+| Isolated sub-agents | Each one loads only the skill and context it needs |
+| Spec + design in parallel | Wall-clock time in the longest phase |
+| Parallel apply | Independent tasks run at the same time |
+| Engram between sessions | No re-explaining context or past decisions |
+| Prompt caching | Skill content is cached within the session |
 
-| Mecanismo | Qué ahorra |
-|-----------|-----------|
-| Sub-agentes aislados | Cada agente carga solo el skill y contexto que necesita |
-| Spec + Design en paralelo | Tiempo a la mitad en la fase más larga |
-| Apply en paralelo | Tasks independientes corren simultáneas |
-| Engram entre sesiones | No re-explicás contexto ni decisiones ya tomadas |
-| Prompt caching | El contenido de los skills se cachea en la sesión (~90% menos costo en re-lecturas) |
+## Commands
 
-### Comandos de orquestación
-
-| Comando | Qué hace |
-|---------|----------|
-| `/parallel-phases` | Lanza spec y design como agentes simultáneos |
-| `/parallel-apply` | Analiza dependencias y ejecuta tasks en paralelo donde es posible |
-| `/gc` | Guarda sesión en Engram y compacta el contexto — limpiar ruido acumulado |
+| Command | What it does |
+|---|---|
+| `/start-session` | Guided setup: language, kind of system, constraints |
+| `/status` | Current SDD phase and pending tasks |
+| `/new-adr` | Create an Architecture Decision Record |
+| `/parallel-phases` | Spec + design in parallel |
+| `/parallel-apply` | Dependency analysis, then parallel apply where possible |
+| `/gc` | Save the session to Engram and compact the context |
 
 ---
 
-## Comandos disponibles
+## CI/CD: blocking gates
 
-| Comando | Qué hace |
-|---------|----------|
-| `/start-session` | Setup guiado: lenguaje, tipo de sistema, restricciones |
-| `/status` | Estado actual del flujo SDD y tasks pendientes |
-| `/new-adr` | Crear nuevo Architecture Decision Record |
-| `/parallel-phases` | Spec + Design en paralelo (fase 3) |
-| `/parallel-apply` | Apply con análisis de dependencias y paralelismo (fase 5) |
+Turn on branch protection (`Settings → Branches → Add rule → main`, "Require status checks to pass") and require these checks:
 
----
-
-## CI/CD — Gates bloqueantes
-
-El pipeline bloquea el merge si falla lint, tests, security scan o build.
-
-### Activar branch protection en GitHub
-
-```
-Settings → Branches → Add rule → Branch name: main
-✅ Require status checks to pass before merging
-✅ Require branches to be up to date before merging
-```
-
-Status checks requeridos (exactamente como aparecen en Actions):
-
-| Status check | Qué verifica |
+| Status check | What it verifies |
 |---|---|
 | `Lint` | Ruff/mypy, ESLint/tsc, Checkstyle, go vet |
-| `Unit Tests` | Tests unitarios por lenguaje |
-| `Integration Tests` | Tests de integración con Postgres + Redis reales |
-| `Security Scan` | Gitleaks (secrets), pip-audit, npm audit, govulncheck |
-| `Build` | Compilación + Docker build si hay Dockerfile |
-| `Format (Python/Java/TypeScript/Go)` | Formato correcto según lenguaje detectado |
-| `Check links in markdown` | Links rotos en archivos `.md` |
+| `Unit Tests` | Unit tests per language |
+| `Integration Tests` | Integration tests against real Postgres + Redis |
+| `Security Scan` | Gitleaks, pip-audit, npm audit, govulncheck |
+| `Build` | Compile, plus Docker build if there is a Dockerfile |
+| `Format (Python/Java/TypeScript/Go)` | Formatting for the detected language |
+| `Check links in markdown` | Broken links in `.md` files |
 
-### Detección automática de lenguaje
+CI detects the language from root files (`pyproject.toml`/`requirements.txt`, `pom.xml`/`build.gradle*`, `tsconfig.json`, `go.mod`) and runs only the relevant steps.
 
-El CI detecta el lenguaje del proyecto por los archivos raíz y ejecuta solo los pasos relevantes:
+## AI workflows (optional)
 
-| Archivo detectado | Lenguaje activado |
-|---|---|
-| `pyproject.toml` / `requirements.txt` | Python |
-| `pom.xml` / `build.gradle*` | Java |
-| `tsconfig.json` | TypeScript |
-| `go.mod` | Go |
+They turn on when you add the `ANTHROPIC_API_KEY` secret (Settings → Secrets and variables → Actions). Without it, each one skips with a notice and CI does not fail. The model is `claude-opus-5-6`; set the repo variable `CLAUDE_MODEL` to change it (for example `claude-haiku-5-5`, cheaper). Calls are billed to your Anthropic account.
 
----
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ai-issue-triage.yml` | Issue opened | Classifies type, priority and effort; applies labels from a fixed list |
+| `ai-pr-description.yml` | PR opened with an empty body | Writes a structured description |
+| `ai-pr-review.yml` | PR opened / pushed | Code review by severity; flags secrets, PII, N+1, auth issues |
+| `adr-check.yml` | PR opened / pushed | Flags architecture changes without an ADR |
+| `changelog.yml` | Push to main | Changelog entry grouped by commit type |
 
-## GitHub Actions AI Workflows
-
-Cinco workflows que integran Claude directamente en el ciclo de desarrollo del equipo.
-
-> **Sin setup requerido:** los workflows de AI usan `GITHUB_TOKEN`, disponible automáticamente en cada run. No necesitás ningún secret adicional.
-
-| Workflow | Trigger | Modelo | Qué hace |
-|----------|---------|--------|----------|
-| `ai-issue-triage.yml` | Issue abierto | gpt-4o-mini | Clasifica tipo, prioridad y esfuerzo — aplica labels automáticamente |
-| `ai-pr-description.yml` | PR abierto (body vacío) | gpt-4o-mini | Genera descripción estructurada si el PR no tiene una |
-| `ai-pr-review.yml` | PR abierto / push | gpt-4o-mini | Code review con prioridades 🔴🟡🔵 — detecta secrets, PII, N+1, auth |
-| `adr-check.yml` | PR abierto / push | gpt-4o-mini | Detecta cambios de arquitectura y avisa si falta un ADR |
-| `changelog.yml` | Push a main | gpt-4o-mini | Genera entrada de CHANGELOG agrupada por tipo desde los commits |
-
-### Flujo completo
-
-```
-Issue creado    →  triage automático: type / priority / effort / labels
-PR abierto      →  descripción generada (si está vacía)
-                →  code review con niveles de severidad
-                →  ADR check (¿cambio de arquitectura sin documentar?)
-Merge a main    →  entrada de changelog generada automáticamente
-```
-
-### Personalización
-
-Cada workflow tiene el prompt del sistema en el paso de Python — editá el contenido del `system=` para ajustar criterios, idioma o formato a las convenciones de tu equipo.
-
----
-
-## Archivos incluidos
-
-| Archivo | Propósito |
-|---------|-----------|
-| `CLAUDE.md` | Instrucciones completas del asistente + reglas de seguridad |
-| `AGENTS.md` | Contexto del proyecto para cualquier agente AI |
-| `Makefile` | Comandos unificados: `make test`, `make lint`, `make build` |
-| `docs/adr/ADR-000-template.md` | Template para Architecture Decision Records |
-| `.github/workflows/ci.yml` | Pipeline CI: lint → unit → integration → security scan → build |
-| `.github/workflows/ai-issue-triage.yml` | AI triage de issues |
-| `.github/workflows/ai-pr-description.yml` | AI generación de descripción de PR |
-| `.github/workflows/ai-pr-review.yml` | AI code review en PRs |
-| `.github/workflows/adr-check.yml` | Detección de cambios de arquitectura sin ADR |
-| `.github/workflows/changelog.yml` | AI generación de changelog en merge a main |
-| `.github/pull_request_template.md` | Checklist de arquitectura, seguridad y tests |
-| `.github/dependabot.yml` | Actualizaciones automáticas de dependencias (Python, Node, Go, Docker, Actions) |
+Each workflow keeps its system prompt in a `SYSTEM` variable; the Claude call lives in `.github/scripts/claude.py`. Diffs and issue text are treated as untrusted data: the model's answer is read from a file (never written to `$GITHUB_ENV`), and triage only applies whitelisted labels.
 
 ---
 
 ## Pre-commit hooks
 
-Detecta problemas **antes de commitear** — no cuando ya rompiste el CI.
-
 ```bash
 pip install pre-commit
-
-# Instalar ambos hooks
-pre-commit install                          # formato y secrets en cada commit
+pre-commit install                          # formatting and secrets on every commit
 pre-commit install --hook-type commit-msg   # conventional commits
 ```
 
-### Qué corre en cada commit
+| Hook | Language | What it does |
+|---|---|---|
+| `detect-private-key`, `gitleaks` | all | Block private keys and secrets |
+| `ruff` + `ruff-format` | Python | Lint and format |
+| `prettier` | TS / JS / JSON / MD | Format |
+| `gofmt` + `go-vet` | Go | Format and static analysis |
+| `pretty-format-java` | Java | google-java-format |
+| `conventional-pre-commit` | commit message | `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `perf`, `ci`, `build`, `revert`, `style` |
 
-| Hook | Lenguaje | Qué hace |
-|------|----------|----------|
-| `detect-private-key` | todos | bloquea si detecta un private key |
-| `gitleaks` | todos | escanea secrets con entropía |
-| `ruff` + `ruff-format` | Python | lint + formato automático |
-| `prettier` | TS / JS / JSON / MD | formato automático |
-| `gofmt` + `go-vet` | Go | formato + análisis estático |
-| `pretty-format-java` | Java | google-java-format automático |
-| `conventional-pre-commit` | todos (commit-msg) | valida formato del mensaje |
+## Included files
 
-### Conventional Commits — tipos válidos
+| File | Purpose |
+|---|---|
+| `CLAUDE.md` | Assistant instructions and safety rules |
+| `AGENTS.md` | Project context for any AI agent |
+| `Makefile` | `make test`, `make lint`, `make build` |
+| `docs/adr/ADR-000-template.md` | ADR template |
+| `.github/pull_request_template.md` | Architecture, security and test checklist |
+| `.github/dependabot.yml` | Updates for pip, npm, Go, Docker and Actions |
+| `CODEOWNERS` | Replace `@tech-lead`, `@security-lead`, `@devops-lead` with real usernames and turn on "Require review from Code Owners" |
 
-```
-feat      nueva funcionalidad
-fix       corrección de bug
-docs      solo documentación
-style     formato (sin cambio lógico)
-refactor  refactor sin fix ni feature
-test      tests
-chore     mantenimiento (deps, config)
-perf      mejora de performance
-ci        cambios en CI/CD
-build     sistema de build
-revert    revertir un commit
-```
+## Safety rules
 
-**Ejemplos:**
-```bash
-git commit -m "feat(auth): add JWT refresh token rotation"
-git commit -m "fix(api): handle null response from payment gateway"
-git commit -m "chore(deps): bump ruff to 0.4.4"
-```
+- **`git push` needs your explicit OK:** the assistant shows the commits and waits.
+- **Secret scan before every commit:** hardcoded API keys, tokens and passwords.
+- **Destructive operations need confirmation:** `reset --hard`, `rm -rf`, `DROP TABLE`.
+- **PII in code:** the assistant flags it and asks to replace it with fake data.
 
----
+## Tech stack
 
-## CODEOWNERS
+| Area | Tools |
+|---|---|
+| Assistant | Claude Code (skills, slash commands, sub-agents), Engram memory |
+| Languages supported | Python, TypeScript, Java, Go |
+| CI | GitHub Actions, Gitleaks, pip-audit, npm audit, govulncheck, lychee link check |
+| AI workflows | Anthropic Python SDK, Claude Opus 5.6 by default |
+| Local checks | pre-commit, Ruff, Prettier, gofmt, google-java-format, conventional commits |
 
-`CODEOWNERS` define qué miembros del equipo deben aprobar cambios en partes críticas del repo. GitHub lo usa para requerir reviews automáticamente.
+## License
 
-Editá el archivo `CODEOWNERS` en la raíz y reemplazá `@tech-lead`, `@security-lead`, `@devops-lead` con los usernames reales del equipo.
-
-Para que funcione activá en branch protection:
-```
-✅ Require review from Code Owners
-```
-
----
-
-## Reglas de seguridad
-
-El template tiene reglas que se aplican siempre, sin excepciones:
-
-- **`git push` requiere confirmación explícita** — el asistente muestra los commits y espera tu OK
-- **Escaneo de secrets antes de cada commit** — busca API keys, tokens, passwords hardcodeados
-- **Operaciones destructivas requieren confirmación** — `reset --hard`, `rm -rf`, `DROP TABLE`
-- **PII en código** — el asistente señala y pide reemplazar por datos ficticios
-
----
-
-## Agregar un nuevo skill
-
-```bash
-# 1. Crear el archivo
-mkdir -p .claude/skills/{nombre}
-touch .claude/skills/{nombre}/SKILL.md
-
-# 2. Registrar en CLAUDE.md (tabla de skills disponibles)
-# 3. Registrar en AGENTS.md
-```
-
----
-
-## Skills de IA — fuentes oficiales
-
-Los skills `role-ai-engineer` y `role-rag` están basados exclusivamente en documentación oficial de Anthropic:
-
-- [Tool Use](https://docs.anthropic.com/en/docs/build-with-claude/tool-use)
-- [Prompt Caching](https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching)
-- [RAG Guide](https://docs.anthropic.com/en/docs/build-with-claude/rag)
-- [Batch API](https://docs.anthropic.com/en/docs/build-with-claude/batch-processing)
-- [Streaming](https://docs.anthropic.com/en/docs/build-with-claude/streaming)
-
----
-
-## Licencia
-
-MIT
+MIT. See [LICENSE](LICENSE).

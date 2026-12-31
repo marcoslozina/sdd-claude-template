@@ -11,17 +11,30 @@ jobs:
     permissions:
       pull-requests: write
       contents: read
-      models: read
 
     steps:
+      - name: Check for ANTHROPIC_API_KEY
+        id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Claude apagado::Cargá el secreto ANTHROPIC_API_KEY para activar este workflow."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Get changed files
         id: files
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git diff --name-only origin/${{ github.base_ref }}...HEAD > changed_files.txt
+          git diff --name-only "origin/$BASE_REF...HEAD" > changed_files.txt
           cat changed_files.txt
 
       - name: Check for new ADRs in this PR
@@ -35,50 +48,36 @@ jobs:
 
       - name: Detect architecture-significant changes
         id: arch
+        if: steps.key.outputs.enabled == 'true' && steps.adr.outputs.has_adr == 'false'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          pip install -q openai
+          pip install -q 'anthropic==2.25.0'
           python3 - <<'EOF' > arch_result.txt
-          from openai import OpenAI
-          import os, subprocess
+          import os, subprocess, sys
+          sys.path.insert(0, ".github/scripts")
+          from claude import ask
 
-          client = OpenAI(
-              base_url="https://models.inference.ai.azure.com",
-              api_key=os.environ["GITHUB_TOKEN"],
-          )
-
-          diff_result = subprocess.run(
-              ['git', 'diff', f'origin/{os.environ.get("BASE_REF", "main")}...HEAD'],
-              capture_output=True, text=True
-          )
-          diff = diff_result.stdout[:5000]
-
-          if not diff.strip():
-              print("NO_ARCH_CHANGE")
-              exit(0)
-
-          response = client.chat.completions.create(
-              model="gpt-4o-mini",
-              max_tokens=100,
-              messages=[
-                  {"role": "system", "content": """Analizás diffs de código para detectar cambios de arquitectura.
+          SYSTEM = """Analizás diffs de código para detectar cambios de arquitectura.
           Responder SOLO con YES o NO.
           Cambios que requieren ADR: nueva dependencia externa, cambio de framework,
           nueva capa o módulo, cambio en cómo se comunican componentes,
-          cambio en estrategia de persistencia, decisión de diseño no obvia."""},
-                  {"role": "user", "content": f"¿Este diff tiene cambios de arquitectura que requieren ADR?\n\n{diff}"}
-              ]
-          )
-          result = response.choices[0].message.content.strip().upper()
-          print("YES" if "YES" in result else "NO")
+          cambio en estrategia de persistencia, decisión de diseño no obvia."""
+
+          diff = subprocess.run(
+              ["git", "diff", f"origin/{os.environ['BASE_REF']}...HEAD"],
+              capture_output=True, text=True, check=True,
+          ).stdout[:20000]
+          if not diff.strip():
+              print("NO")
+          else:
+              answer = ask(SYSTEM, f"¿Este diff tiene cambios de arquitectura que requieren ADR?\n\n{diff}", max_tokens=1000)
+              print("YES" if "YES" in answer.upper() else "NO")
           EOF
 
-          RESULT=$(cat arch_result.txt)
-          echo "needs_adr=$([[ "$RESULT" == "YES" ]] && echo true || echo false)" >> $GITHUB_OUTPUT
-
-        env:
-          BASE_REF: ${{ github.base_ref }}
+          echo "needs_adr=$([[ "$(cat arch_result.txt)" == "YES" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - name: Warn if arch change without ADR
         if: steps.arch.outputs.needs_adr == 'true' && steps.adr.outputs.has_adr == 'false'

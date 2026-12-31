@@ -10,32 +10,41 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       issues: write
-      models: read
+      contents: read
 
     steps:
-      - name: Triage with GitHub Models
+      - name: Check for ANTHROPIC_API_KEY
+        id: key
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Claude apagado::Cargá el secreto ANTHROPIC_API_KEY para activar este workflow."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v6
+        if: steps.key.outputs.enabled == 'true'
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Triage with Claude
+        if: steps.key.outputs.enabled == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
-          pip install -q openai
+          pip install -q 'anthropic==2.25.0'
           python3 - <<'EOF' > triage.json
-          from openai import OpenAI
-          import os, json
+          import json, os, sys
+          sys.path.insert(0, ".github/scripts")
+          from claude import ask
 
-          client = OpenAI(
-              base_url="https://models.inference.ai.azure.com",
-              api_key=os.environ["GITHUB_TOKEN"],
-          )
-          title = os.environ["ISSUE_TITLE"]
-          body = os.environ.get("ISSUE_BODY", "")[:2000]
-
-          response = client.chat.completions.create(
-              model="gpt-4o-mini",
-              max_tokens=300,
-              messages=[
-                  {"role": "system", "content": """Analizás issues de GitHub y devolvés un JSON con:
+          SYSTEM = """Analizás issues de GitHub y devolvés un JSON con:
           {
             "type": "bug" | "feature" | "docs" | "question" | "security",
             "priority": "critical" | "high" | "medium" | "low",
@@ -49,26 +58,37 @@ jobs:
 
           Security es cualquier reporte de vulnerabilidad, secret expuesto, o auth bypass.
           Critical es: producción caída, pérdida de datos, vulnerabilidad de seguridad.
-          Responder SOLO con el JSON, sin texto extra."""},
-                  {"role": "user", "content": f"Title: {title}\n\nBody: {body}"}
-              ]
-          )
+          Responder SOLO con el JSON, sin texto extra."""
 
+          # El issue lo escribe cualquiera: solo se aceptan valores de estas listas.
+          TYPES = {"bug", "feature", "docs", "question", "security"}
+          PRIORITIES = {"critical", "high", "medium", "low"}
+          EFFORTS = {"small", "medium", "large"}
+          LABELS = {"bug", "enhancement", "documentation", "question", "security",
+                    "good first issue", "help wanted", "needs-triage", "duplicate"}
+          FALLBACK = {"type": "question", "priority": "medium", "effort": "medium",
+                      "labels": ["needs-triage"], "comment": "No se pudo clasificar automáticamente."}
+
+          title = os.environ["ISSUE_TITLE"]
+          body = os.environ.get("ISSUE_BODY", "")[:4000]
           try:
-              result = json.loads(response.choices[0].message.content)
-          except:
+              text = ask(SYSTEM, f"Title: {title}\n\nBody: {body}", max_tokens=2000)
+              raw = json.loads(text.removeprefix("```json").removeprefix("```").removesuffix("```"))
               result = {
-                  "type": "question",
-                  "priority": "medium",
-                  "effort": "medium",
-                  "labels": ["needs-triage"],
-                  "comment": "No se pudo clasificar automáticamente."
+                  "type": raw["type"] if raw.get("type") in TYPES else FALLBACK["type"],
+                  "priority": raw["priority"] if raw.get("priority") in PRIORITIES else FALLBACK["priority"],
+                  "effort": raw["effort"] if raw.get("effort") in EFFORTS else FALLBACK["effort"],
+                  "labels": [label for label in raw.get("labels", []) if label in LABELS] or ["needs-triage"],
+                  "comment": str(raw.get("comment", ""))[:500],
               }
+          except (ValueError, KeyError, TypeError, AttributeError):
+              result = FALLBACK
 
           print(json.dumps(result))
           EOF
 
       - name: Apply labels and comment
+        if: steps.key.outputs.enabled == 'true'
         uses: actions/github-script@v9
         with:
           script: |
